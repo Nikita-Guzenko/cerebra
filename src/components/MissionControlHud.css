@@ -1,0 +1,449 @@
+/*
+ * Mission Control view — strictly uses Ovis :root design tokens and shared
+ * primitives (.btn, .badge, .pill, .kbd) from src/styles.css so it inherits
+ * every theme (dark/light), palette (amber/charcoal/catppuccin), density, and
+ * --ui-scale automatically. Zero hardcoded hex colors.
+ */
+
+.mc-toggle {
+  position: relative;
+}
+
+.mc-toggle.has-waiting {
+  color: var(--notice);
+}
+
+.mc-toggle-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--status-working);
+}
+
+.mc-toggle.has-waiting .mc-toggle-dot {
+  background: var(--notice);
+}
+
+/* Full-screen overlay using Ovis --bg / --bg-panel surfaces */
+.mc-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  line-height: var(--lh-base);
+  overflow: hidden;
+}
+
+.mc-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1440px;
+  height: 100%;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-5);
+  gap: var(--space-4);
+  overflow: hidden;
+}
+
+/* Top header bar — matches Ovis app header geometry and borders */
+.mc-header {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--hairline) solid var(--border);
+}
+
+.mc-header-left,
+.mc-header-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mc-title-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mc-title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+
+.mc-subtitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.mc-counts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mc-sep {
+  color: var(--border-strong);
+}
+
+/* Status tones strictly mapped to Ovis tokens */
+.mc-tone-working { color: var(--status-working); }
+.mc-tone-waiting { color: var(--notice); }
+.mc-tone-blocked { color: var(--status-blocked); }
+.mc-tone-done { color: var(--status-done); }
+.mc-tone-dim { color: var(--text-dim); }
+
+.mc-badge-notice {
+  color: var(--notice);
+  background: color-mix(in srgb, var(--notice) 14%, transparent);
+  border-color: color-mix(in srgb, var(--notice) 32%, transparent);
+}
+
+/* Human-gate action rail */
+.mc-wait-rail {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-panel);
+  border: var(--hairline) solid color-mix(in srgb, var(--notice) 45%, var(--border));
+  border-radius: var(--radius-lg);
+}
+
+.mc-wait-rail.is-clear {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-4);
+  border-color: var(--border);
+}
+
+.mc-wait-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mc-wait-title-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mc-wait-title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+.mc-wait-rail:not(.is-clear) .mc-wait-title {
+  color: var(--notice);
+}
+
+.mc-wait-avg {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.mc-wait-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--space-3);
+}
+
+.mc-wait-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-elevated);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.mc-wait-info {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.mc-wait-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.mc-wait-card-name {
+  color: var(--text-strong);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+.mc-wait-age {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.mc-wait-question {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-wait-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Main missions grid */
+.mc-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  align-content: start;
+  gap: var(--space-3);
+  padding-right: var(--space-1);
+}
+
+.mc-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--bg-panel);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-lg);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.mc-card.is-clickable {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .mc-card.is-clickable:hover {
+    background: var(--bg-elevated);
+    border-color: var(--border-strong);
+  }
+}
+
+.mc-card.is-waiting {
+  border-color: color-mix(in srgb, var(--notice) 45%, var(--border));
+}
+
+.mc-card.is-blocked {
+  border-color: color-mix(in srgb, var(--status-blocked) 45%, var(--border));
+}
+
+.mc-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mc-card-title-wrap {
+  min-width: 0;
+}
+
+.mc-card-title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+
+.mc-card-expert {
+  margin: 2px 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-card-expert span {
+  color: var(--text);
+}
+
+/* Live ticker line inside card */
+.mc-ticker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-elevated);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text);
+  min-width: 0;
+}
+
+.mc-ticker-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--status-idle);
+}
+
+.mc-ticker.is-working .mc-ticker-dot { background: var(--status-working); }
+.mc-ticker.is-waiting .mc-ticker-dot,
+.mc-ticker.is-stale .mc-ticker-dot { background: var(--notice); }
+.mc-ticker.is-blocked .mc-ticker-dot { background: var(--status-blocked); }
+.mc-ticker.is-done .mc-ticker-dot { background: var(--status-done); }
+
+.mc-ticker.is-stale {
+  color: var(--notice);
+}
+
+.mc-ticker-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Progress track — clean native bar using Ovis tokens */
+.mc-progress-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+
+.mc-progress-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-xs);
+}
+
+.mc-pct {
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-weight: var(--fw-semibold);
+}
+
+.mc-milestone {
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.mc-bar-track {
+  height: 6px;
+  width: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+  border: var(--hairline) solid var(--border);
+  overflow: hidden;
+}
+
+.mc-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--status-idle);
+  transition: width var(--dur-fast) var(--ease-out);
+}
+
+.mc-bar-fill.is-working { background: var(--status-working); }
+.mc-bar-fill.is-waiting { background: var(--notice); }
+.mc-bar-fill.is-blocked { background: var(--status-blocked); }
+.mc-bar-fill.is-done { background: var(--status-done); }
+
+/* Footer telemetry strip */
+.mc-footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: var(--hairline) solid var(--border);
+}
+
+.mc-footer-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.mc-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-dim);
+}
+
+.mc-metric strong {
+  color: var(--text-strong);
+  font-weight: var(--fw-semibold);
+}
+
+.mc-metric strong.mc-tone-working { color: var(--status-working); }
+.mc-metric strong.mc-tone-waiting { color: var(--notice); }
+.mc-metric strong.mc-tone-blocked { color: var(--status-blocked); }
+
+@media (max-width: 768px) {
+  .mc-shell {
+    padding: var(--space-3);
+    gap: var(--space-3);
+  }
+
+  .mc-wait-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mc-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,156 @@
+/* 1-tap Master Orchestrator (HQ) shortcut pinned in the Ovis app header. Tokens only. */
+.hq-jump-button {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 0;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.hq-jump-button:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+
+.hq-jump-button:focus-visible {
+  outline: var(--ring);
+  outline-offset: 1px;
+}
+
+.hq-jump-button.is-current {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--text-strong);
+}
+
+.hq-jump-button.has-blocked:not(.is-current) {
+  border-color: color-mix(in srgb, var(--status-blocked) 55%, var(--border));
+}
+
+.hq-jump-button.is-offline {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+.hq-jump-button.is-offline .hq-jump-icon {
+  color: var(--text-muted);
+}
+
+.hq-jump-button.is-offline:hover {
+  color: var(--text-strong);
+}
+
+.hq-jump-button.is-offline:hover .hq-jump-icon {
+  color: var(--accent);
+}
+
+.hq-jump-button.is-starting {
+  cursor: progress;
+  opacity: 0.8;
+}
+
+.hq-jump-button.is-starting .hq-jump-icon {
+  animation: hq-jump-spin 1.1s steps(12) infinite;
+}
+
+@keyframes hq-jump-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hq-jump-icon {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  color: var(--accent);
+}
+
+.hq-jump-status-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  pointer-events: none;
+}
+
+.hq-jump-status-dot.is-blocked {
+  background: var(--status-blocked);
+}
+
+.hq-jump-status-dot.is-working {
+  background: var(--status-working);
+}
+
+@media (max-width: 768px) {
+  .hq-jump-button {
+    width: var(--touch-target-header);
+    height: var(--touch-target-header);
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hq-jump-button {
+    transition: none;
+  }
+
+  .hq-jump-button.is-starting .hq-jump-icon {
+    animation: none;
+  }
+}
+
+/* DeepSeek Harness ("dsh") calm borderless header control alignment */
+:root[data-ui-mode="dsh"] .hq-jump-button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: var(--dsh-hairline-width, 0.5px) solid transparent;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+}
+
+:root[data-ui-mode="dsh"] .hq-jump-button:hover {
+  border-color: transparent;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+:root[data-ui-mode="dsh"] .hq-jump-button.is-current {
+  border-color: transparent;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+:root[data-ui-mode="dsh"] .hq-jump-icon {
+  color: var(--dsw-alias-label-secondary);
+}
+
+:root[data-ui-mode="dsh"] .hq-jump-button.is-current .hq-jump-icon {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+@media (max-width: 768px) {
+  :root[data-ui-mode="dsh"] .hq-jump-button {
+    width: var(--touch-target-header);
+    height: var(--touch-target-header);
+    padding: 0;
+  }
+}

@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow standard RFC 6455 Sec-WebSocket-Key test vector and Anthropic beta header name in test fixtures"
+regexes = [
+  '''dGhlIHNhbXBsZSBub25jZQ==''',
+  '''interleaved-thinking-2025-05-14''',
+]

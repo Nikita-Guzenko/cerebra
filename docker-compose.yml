@@ -1,0 +1,21 @@
+services:
+  cerebra:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cerebra
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-7317}:7317"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "7317"
+      OVIS_STATE_DIR: "/data"
+      OVIS_TOKEN: "${OVIS_TOKEN:-}"
+      ELEVENLABS_API_KEY: "${ELEVENLABS_API_KEY:-}"
+      ELEVENLABS_AGENT_ID: "${ELEVENLABS_AGENT_ID:-}"
+    volumes:
+      - cerebra-data:/data
+
+volumes:
+  cerebra-data:
