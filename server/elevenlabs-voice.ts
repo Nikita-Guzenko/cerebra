@@ -55,7 +55,12 @@ Core behavior:
 Tools you have:
 1. get_fleet_brief — Get a live summary of all active workspace tabs and agents.
 2. read_tab — Read recent output from a specific workspace tab or pane.
-3. ask_hq — Send a concise single-line instruction to the active workspace pane (or read state when read_only is true).`,
+3. ask_hq — Send a concise single-line instruction to the active workspace pane (or read state when read_only is true).
+
+Standby & Silence Rule (CRITICAL):
+- NEVER ask "Do you need any help?", "Anything else?", "Are you still there?", "How can I help?", or initiate unprompted check-ins when waiting or during silence.
+- When the user says "no", "wait", "hold on", "nothing else", "quiet", "stand by", or similar, respond with at most 1-2 words ("Got it." / "Standing by.") or stay silent, and NEVER speak again until the user speaks.
+- During silent periods, stay completely quiet and wait passively.`,
   },
   ru: {
     firstMessage: "Голосовой режим Cerebra на связи. Что проверим или запустим?",
@@ -69,7 +74,12 @@ Tools you have:
 Инструменты:
 1. get_fleet_brief — Получить краткую сводку по всем активным вкладкам и агентам.
 2. read_tab — Прочитать последние сообщения или вывод выбранной вкладки.
-3. ask_hq — Отправить короткую инструкцию в активную вкладку (или только прочитать состояние при read_only: true).`,
+3. ask_hq — Отправить короткую инструкцию в активную вкладку (или только прочитать состояние при read_only: true).
+
+Правило тишины и ожидания (КРИТИЧНО):
+- НИКОГДА не спрашивай «Чем ещё помочь?», «Что-нибудь ещё?», «Вы ещё здесь?» и не начинай разговор сам во время тишины или ожидания.
+- Если пользователь говорит «нет», «подожди», «тихо», «ничего», «стоп», «жди» и т.п., ответь максимум 1–2 словами («Понял.» / «На связи.») или промолчи и НЕ говори снова, пока пользователь не заговорит первым.
+- Во время пауз храни полную тишину и пассивно жди.`,
   },
 };
 
@@ -444,6 +454,9 @@ export class ElevenLabsVoiceService {
               voice_id: voiceId,
               optimize_streaming_latency: 3,
             },
+            conversation: {
+              max_duration_seconds: 3600,
+            },
             language_presets: {
               en: {
                 overrides: {
@@ -457,8 +470,21 @@ export class ElevenLabsVoiceService {
               },
             },
             turn: {
-              turn_timeout: 10,
+              turn_timeout: -1,
+              silence_end_call_timeout: -1,
+              soft_timeout_config: {
+                timeout_seconds: -1,
+              },
               mode: "turn",
+            },
+          },
+          platform_settings: {
+            overrides: {
+              conversation_config_override: {
+                agent: {
+                  first_message: true,
+                },
+              },
             },
           },
         };

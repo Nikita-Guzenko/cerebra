@@ -34,6 +34,12 @@ export function useElevenHqVoice(options: UseElevenHqVoiceOptions = {}): UseLive
   const mutedRef = useRef(false);
   const startingRef = useRef(false);
   const cancelledRef = useRef(false);
+  const unmountedRef = useRef(false);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stableTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectAttemptsRef = useRef(0);
+  const attemptGenRef = useRef(0);
+  const startCallInternalRef = useRef<(isReconnect?: boolean) => Promise<void>>(async () => {});
   const activePaneRef = useRef<string | null>(options.paneId ?? null);
   const onNeedsSetupRef = useRef(options.onNeedsSetup);
 
@@ -45,9 +51,23 @@ export function useElevenHqVoice(options: UseElevenHqVoiceOptions = {}): UseLive
     onNeedsSetupRef.current = options.onNeedsSetup;
   }, [options.onNeedsSetup]);
 
+  const clearTimers = useCallback(() => {
+    if (reconnectTimerRef.current !== null) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (stableTimerRef.current !== null) {
+      clearTimeout(stableTimerRef.current);
+      stableTimerRef.current = null;
+    }
+  }, []);
+
   const endCall = useCallback(async () => {
     cancelledRef.current = true;
+    attemptGenRef.current += 1;
     startingRef.current = false;
+    reconnectAttemptsRef.current = 0;
+    clearTimers();
     const active = conversationRef.current;
     conversationRef.current = null;
     if (active) {
@@ -62,33 +82,81 @@ export function useElevenHqVoice(options: UseElevenHqVoiceOptions = {}): UseLive
     setStatus("disconnected");
     setPhase("listening");
     setLastToolCall(null);
-  }, []);
+  }, [clearTimers]);
 
   useEffect(() => {
+    unmountedRef.current = false;
     return () => {
+      unmountedRef.current = true;
+      cancelledRef.current = true;
+      attemptGenRef.current += 1;
+      clearTimers();
       const active = conversationRef.current;
       conversationRef.current = null;
       if (active) {
         void active.endSession().catch(() => {});
       }
     };
+  }, [clearTimers]);
+
+  const scheduleReconnect = useCallback((gen: number) => {
+    if (
+      cancelledRef.current ||
+      unmountedRef.current ||
+      gen !== attemptGenRef.current ||
+      reconnectTimerRef.current !== null
+    ) {
+      return;
+    }
+    const maxAttempts = 5;
+    if (reconnectAttemptsRef.current >= maxAttempts) {
+      mutedRef.current = false;
+      setMuted(false);
+      setErrorMessage("Voice session disconnected. Click Call Agent to reconnect.");
+      setStatus("error");
+      return;
+    }
+    const delayMs = Math.min(15000, 1000 * Math.pow(2, reconnectAttemptsRef.current));
+    reconnectAttemptsRef.current += 1;
+    setStatus("connecting");
+    setPhase("listening");
+    reconnectTimerRef.current = setTimeout(() => {
+      reconnectTimerRef.current = null;
+      if (!cancelledRef.current && !unmountedRef.current && gen === attemptGenRef.current) {
+        void startCallInternalRef.current(true);
+      }
+    }, delayMs);
   }, []);
 
-  const startCall = useCallback(async () => {
+  const startCallInternal = useCallback(async (isReconnect = false) => {
     if (startingRef.current || conversationRef.current) return;
-    cancelledRef.current = false;
+    clearTimers();
+    if (!isReconnect) {
+      cancelledRef.current = false;
+      reconnectAttemptsRef.current = 0;
+      setMuted(false);
+      mutedRef.current = false;
+    }
+    const myGen = ++attemptGenRef.current;
     startingRef.current = true;
     setErrorMessage(null);
-    setUserTranscript("");
-    setAssistantTranscript("");
+    if (!isReconnect) {
+      setUserTranscript("");
+      setAssistantTranscript("");
+    }
     setLastToolCall(null);
-    setMuted(false);
-    mutedRef.current = false;
     setStatus("connecting");
     setPhase("listening");
 
     try {
       const statusData = await fetchElevenHqJson<{ configured?: boolean }>("/api/eleven-hq/status");
+      if (myGen !== attemptGenRef.current || cancelledRef.current || unmountedRef.current) {
+        if (myGen === attemptGenRef.current) {
+          startingRef.current = false;
+          setStatus("disconnected");
+        }
+        return;
+      }
       if (!statusData.configured) {
         startingRef.current = false;
         setStatus("disconnected");
@@ -98,15 +166,19 @@ export function useElevenHqVoice(options: UseElevenHqVoiceOptions = {}): UseLive
 
       const probeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       probeStream.getTracks().forEach((track) => track.stop());
-      if (cancelledRef.current) {
-        startingRef.current = false;
-        setStatus("disconnected");
+      if (cancelledRef.current || unmountedRef.current || myGen !== attemptGenRef.current) {
+        if (myGen === attemptGenRef.current) {
+          startingRef.current = false;
+          setStatus("disconnected");
+        }
         return;
       }
       const { signed_url } = await fetchElevenHqJson<{ signed_url: string }>("/api/eleven-hq/signed-url");
-      if (cancelledRef.current) {
-        startingRef.current = false;
-        setStatus("disconnected");
+      if (cancelledRef.current || unmountedRef.current || myGen !== attemptGenRef.current) {
+        if (myGen === attemptGenRef.current) {
+          startingRef.current = false;
+          setStatus("disconnected");
+        }
         return;
       }
 
@@ -146,24 +218,39 @@ export function useElevenHqVoice(options: UseElevenHqVoiceOptions = {}): UseLive
       const session = await Conversation.startSession({
         signedUrl: signed_url,
         clientTools,
+        ...(isReconnect ? { overrides: { agent: { firstMessage: "" } } } : {}),
         onConnect: () => {
+          if (myGen !== attemptGenRef.current || cancelledRef.current || unmountedRef.current) return;
+          if (stableTimerRef.current !== null) clearTimeout(stableTimerRef.current);
+          stableTimerRef.current = setTimeout(() => {
+            if (myGen === attemptGenRef.current && !cancelledRef.current && !unmountedRef.current) {
+              reconnectAttemptsRef.current = 0;
+            }
+          }, 15000);
           setStatus("connected");
           setPhase("listening");
         },
         onDisconnect: () => {
+          if (myGen !== attemptGenRef.current) return;
+          clearTimers();
           conversationRef.current = null;
           startingRef.current = false;
-          mutedRef.current = false;
-          setMuted(false);
-          setStatus("disconnected");
-          setPhase("listening");
           setLastToolCall(null);
+          if (cancelledRef.current || unmountedRef.current) {
+            mutedRef.current = false;
+            setMuted(false);
+            setStatus("disconnected");
+            setPhase("listening");
+          } else {
+            scheduleReconnect(myGen);
+          }
         },
         onModeChange: ({ mode }) => {
+          if (myGen !== attemptGenRef.current) return;
           setPhase(mode === "speaking" ? "speaking" : "listening");
         },
         onMessage: ({ source, message }) => {
-          if (!message) return;
+          if (myGen !== attemptGenRef.current || !message) return;
           if (source === "user") {
             setUserTranscript(message);
           } else {
@@ -171,6 +258,7 @@ export function useElevenHqVoice(options: UseElevenHqVoiceOptions = {}): UseLive
           }
         },
         onError: (err: unknown) => {
+          if (myGen !== attemptGenRef.current) return;
           const msg = typeof err === "string"
             ? err
             : (typeof err === "object" && err !== null && "message" in err && typeof (err as { message?: unknown }).message === "string")
@@ -181,23 +269,41 @@ export function useElevenHqVoice(options: UseElevenHqVoiceOptions = {}): UseLive
         },
       });
 
-      if (cancelledRef.current) {
+      if (cancelledRef.current || unmountedRef.current || myGen !== attemptGenRef.current) {
         await session.endSession().catch(() => {});
-        startingRef.current = false;
-        setStatus("disconnected");
+        if (myGen === attemptGenRef.current) {
+          startingRef.current = false;
+          setStatus("disconnected");
+        }
         return;
       }
 
       conversationRef.current = session;
       startingRef.current = false;
+      if (mutedRef.current) {
+        session.setMicMuted(true);
+      }
     } catch (err) {
+      if (myGen !== attemptGenRef.current) return;
       startingRef.current = false;
       conversationRef.current = null;
+      if (isReconnect && !cancelledRef.current && !unmountedRef.current) {
+        scheduleReconnect(myGen);
+        return;
+      }
       const msg = err instanceof Error ? err.message : "Could not start ElevenLabs HQ Voice";
       setErrorMessage(msg);
       setStatus("error");
     }
-  }, []);
+  }, [clearTimers, scheduleReconnect]);
+
+  useEffect(() => {
+    startCallInternalRef.current = startCallInternal;
+  }, [startCallInternal]);
+
+  const startCall = useCallback(async () => {
+    await startCallInternal(false);
+  }, [startCallInternal]);
 
   const toggleMute = useCallback(async () => {
     const active = conversationRef.current;

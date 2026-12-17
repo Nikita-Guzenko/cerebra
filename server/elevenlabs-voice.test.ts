@@ -91,6 +91,25 @@ describe("ElevenLabsVoiceService", () => {
     expect(setupJson.voiceId).toBe("v_custom_1");
     expect(JSON.stringify(setupJson)).not.toContain("mock-eleven-key-123456");
 
+    const createCall = calls.find((c) => c.url.endsWith("/convai/agents/create") && c.method === "POST");
+    expect(createCall?.body).toBeDefined();
+    const createPayload = JSON.parse(createCall!.body!) as {
+      conversation_config: {
+        conversation: { max_duration_seconds: number };
+        turn: { turn_timeout: number; silence_end_call_timeout: number; soft_timeout_config: { timeout_seconds: number } };
+        agent: { prompt: { prompt: string } };
+      };
+      platform_settings: {
+        overrides: { conversation_config_override: { agent: { first_message: boolean } } };
+      };
+    };
+    expect(createPayload.conversation_config.conversation.max_duration_seconds).toBe(3600);
+    expect(createPayload.conversation_config.turn.turn_timeout).toBe(-1);
+    expect(createPayload.conversation_config.turn.silence_end_call_timeout).toBe(-1);
+    expect(createPayload.conversation_config.turn.soft_timeout_config.timeout_seconds).toBe(-1);
+    expect(createPayload.conversation_config.agent.prompt.prompt).toContain("Правило тишины");
+    expect(createPayload.platform_settings.overrides.conversation_config_override.agent.first_message).toBe(true);
+
     const cfgPath = join(stateDir, "elevenlabs-voice.json");
     const mode = statSync(cfgPath).mode & 0o777;
     expect(mode).toBe(0o600);
