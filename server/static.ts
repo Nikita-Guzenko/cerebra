@@ -99,11 +99,11 @@ function cacheControlFor(pathname: string): string {
  */
 const CSP_DIRECTIVES = [
   "default-src 'self'",
-  "script-src 'self' blob:",
+  "script-src 'self' blob: 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self' wss://*.livekit.cloud https://*.livekit.cloud wss://api.elevenlabs.io https://api.elevenlabs.io",
+  "connect-src 'self' wss://*.livekit.cloud https://*.livekit.cloud wss://*.elevenlabs.io https://*.elevenlabs.io",
   "media-src 'self' blob: data:",
   "frame-src 'self'",
   "worker-src 'self' blob:",

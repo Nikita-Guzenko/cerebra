@@ -218,6 +218,11 @@ export function useElevenHqVoice(options: UseElevenHqVoiceOptions = {}): UseLive
       const session = await Conversation.startSession({
         signedUrl: signed_url,
         clientTools,
+        workletPaths: {
+          rawAudioProcessor: "/worklets/rawAudioProcessor.js",
+          audioConcatProcessor: "/worklets/audioConcatProcessor.js",
+        },
+        libsampleratePath: "/worklets/libsamplerate.worklet.js",
         ...(isReconnect ? { overrides: { agent: { firstMessage: "" } } } : {}),
         onConnect: () => {
           if (myGen !== attemptGenRef.current || cancelledRef.current || unmountedRef.current) return;

@@ -1,6 +1,6 @@
 // 28 Nov 2026: Fast end-to-end client bundle & CSP verification ensuring WebRTC / LiveKit connect-src rules survive build packaging.
 import { afterEach, describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { appName, CONTENT_SECURITY_POLICY, contentSecurityPolicy, manifestBody, relateManifest, renameManifest, renameShell, requestOrigin } from "./static.ts";
@@ -75,13 +75,21 @@ describe("OVIS_APP_NAME", () => {
       .toBe("media-src 'self' blob: data:");
   });
 
-  it("allows LiveKit Cloud WebSocket signaling and HTTPS endpoints in connect-src", () => {
+  it("allows LiveKit Cloud and ElevenLabs WebSocket/HTTPS endpoints in connect-src", () => {
     const connectSrc = CONTENT_SECURITY_POLICY.split("; ").find((value) => value.startsWith("connect-src "));
     expect(connectSrc).toContain("wss://*.livekit.cloud");
     expect(connectSrc).toContain("https://*.livekit.cloud");
-    expect(connectSrc).toContain("wss://api.elevenlabs.io");
-    expect(connectSrc).toContain("https://api.elevenlabs.io");
-    expect(connectSrc).toBe("connect-src 'self' wss://*.livekit.cloud https://*.livekit.cloud wss://api.elevenlabs.io https://api.elevenlabs.io");
+    expect(connectSrc).toContain("wss://*.elevenlabs.io");
+    expect(connectSrc).toContain("https://*.elevenlabs.io");
+    expect(connectSrc).toBe("connect-src 'self' wss://*.livekit.cloud https://*.livekit.cloud wss://*.elevenlabs.io https://*.elevenlabs.io");
+  });
+
+  it("permits wasm-unsafe-eval for self-hosted libsamplerate worklet and ships all voice worklets", () => {
+    const scriptSrc = CONTENT_SECURITY_POLICY.split("; ").find((value) => value.startsWith("script-src "));
+    expect(scriptSrc).toBe("script-src 'self' blob: 'wasm-unsafe-eval'");
+    for (const file of ["rawAudioProcessor.js", "audioConcatProcessor.js", "libsamplerate.worklet.js"]) {
+      expect(existsSync(join(root, "public", "worklets", file))).toBe(true);
+    }
   });
 
   it("keeps frame-src to itself without an origin or with a host that is no host name", () => {
