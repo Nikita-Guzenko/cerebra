@@ -216,10 +216,7 @@ export function PromptCard({ paneId, prompt, onPromptChanged, onAnswered, typedA
         {(showHeaderEyebrow || folded) && (
           <div className="prompt-card-heading-block">
             {showHeaderEyebrow && (
-              <div className="prompt-card-eyebrow">
-                <span className="prompt-card-dot" aria-hidden="true" />
-                <span>{prompt.title}</span>
-              </div>
+              <div className="prompt-card-eyebrow">{prompt.title}</div>
             )}
             {folded && (
               <h2 className="prompt-card-title" id={titleId}>{prompt.question}</h2>
