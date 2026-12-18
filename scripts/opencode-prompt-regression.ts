@@ -70,8 +70,8 @@ try {
         await page.goto(`${server.url.origin}/herdr-web-ui/demo/app/?pane=${encodeURIComponent(panes.web)}`);
         await page.locator(".prompt-card").waitFor();
         await appFaces(page);
-        await page.locator('.prompt-card input[type="checkbox"]').first().check();
-        await page.locator(".prompt-card-custom input").fill("A custom tool");
+        await page.locator('.prompt-card button[role="checkbox"]').first().click();
+        await page.locator(".prompt-card-field-input").fill("A custom tool");
         if (shots) await page.screenshot({ path: join(shots, `${width}-${theme}-${navigation}-edited.png`) });
         const submitted = page.waitForFunction(() => (window as unknown as { nativeAnswers: unknown[] }).nativeAnswers.length === 1);
         await page.locator(navigation === "back" ? ".prompt-card-back" : ".prompt-card-step-button").click();
@@ -85,13 +85,13 @@ try {
           (window as unknown as { nativePrompt: unknown }).nativePrompt = { ...next, id: "native-returned", default_option_indices: [0], default_custom_text: "A custom tool" };
         }, prompt);
         await page.locator(".prompt-card").waitFor();
-        assert.equal(await page.locator('.prompt-card input[type="checkbox"]').first().isChecked(), true);
-        assert.equal(await page.locator(".prompt-card-custom input").inputValue(), "A custom tool");
+        assert.equal(await page.locator('.prompt-card button[role="checkbox"]').first().getAttribute("aria-checked"), "true");
+        assert.equal(await page.locator(".prompt-card-field-input").inputValue(), "A custom tool");
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
         assert.deepEqual(errors, []);
         if (shots) await page.screenshot({ path: join(shots, `${width}-${theme}-${navigation}-restored.png`) });
         const sent = page.waitForFunction(() => (window as unknown as { nativeAnswers: unknown[] }).nativeAnswers.length === 2);
-        await page.locator(navigation === "back" ? ".prompt-card-submit" : ".prompt-card-custom button").click();
+        await page.locator(".prompt-card-submit").click();
         await sent;
         const combined = await page.evaluate(() => (window as unknown as { nativeAnswers: { option_indices?: number[]; custom_text?: string }[] }).nativeAnswers[1]);
         assert.deepEqual(combined?.option_indices, [0], "both submission actions keep checked options");

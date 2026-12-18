@@ -1,5 +1,5 @@
-import { useContext, useEffect, useId, useRef, useState } from "react";
-import { ArrowLeft, Check, ChevronDown, ChevronUp, FileText, Send } from "lucide-react";
+import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileText, Pencil } from "lucide-react";
 
 import "./PromptCard.css";
 
@@ -29,6 +29,11 @@ export interface PromptCardProps {
   onTypedAnswerDone?(): void;
   /** the last reads of the screen failed: the question shown may have changed since (an answer is still checked, 409 prompt_changed) */
   stale?: boolean;
+}
+
+/** Return whether a text-field key event belongs to an active IME composition. */
+function isComposing(event: KeyboardEvent<HTMLTextAreaElement>): boolean {
+  return event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
 }
 
 export function PromptCard({ paneId, prompt, onPromptChanged, onAnswered, typedAnswer = null, onTypedAnswerDone, stale = false }: PromptCardProps) {
@@ -132,202 +137,363 @@ export function PromptCard({ paneId, prompt, onPromptChanged, onAnswered, typedA
       if (next.has(index)) next.delete(index); else next.add(index);
       return next;
     });
+    if (prompt.agent !== "opencode" || prompt.fallback) {
+      setCustom("");
+    }
   };
 
   const customLabelId = useId();
+  const titleId = useId();
   // Claude renders the menu's own pick as "Redis (Recommended)": a tag reads better than the suffix
   const labelOf = (label: string): { text: string; recommended: boolean } => {
-    const text = label.replace(/\s*\(recommended\)$/i, "");
+    const text = label.replace(/\s*(?:\((?:recommended|推荐)\)|（(?:recommended|推荐)）)\s*$/i, "");
     return { text, recommended: text !== label };
   };
   const hasChoices = prompt.options.some((_, index) => index !== prompt.custom_option_index);
   const openFile = useContext(OpenFileContext);
   const planFile = prompt.plan_file;
 
+  const activeStepIndex = prompt.steps ? Math.max(0, prompt.steps.findIndex((step) => step.current)) : 0;
+  const canStepPrev = Boolean(prompt.steps && prompt.can_step_back && activeStepIndex > 0);
+  const answeredSteps = prompt.steps
+    ? prompt.steps.map((step, index) => ({ step, index })).filter(({ step }) => step.answered && !step.current && prompt.can_step_back)
+    : [];
+
+  const hasCustomText = custom.trim().length > 0;
+  const canSubmitMulti = selected.size > 0 || prompt.optional || hasCustomText;
+  const showSubmitButton = prompt.multi_select || prompt.custom_option_index !== null;
+  const submitDisabled = pending || (prompt.multi_select ? !canSubmitMulti : !hasCustomText);
+  const showHeaderEyebrow = prompt.title.trim().length > 0 && (prompt.question !== prompt.title || !folded);
+  const showFooter = Boolean(prompt.steps || showSubmitButton || (prompt.optional && !prompt.multi_select));
+
+  const submitCurrent = (press?: { nativeEvent: Event; currentTarget: EventTarget }): void => {
+    if (prompt.multi_select) {
+      if (prompt.agent !== "opencode" && !prompt.fallback && selected.size === 0 && hasCustomText) {
+        void answer({ custom_text: custom.trim() }, press);
+        return;
+      }
+      void answer({ option_indices: [...selected].sort((a, b) => a - b) }, press);
+      return;
+    }
+    if (hasCustomText) {
+      void answer({ custom_text: custom.trim() }, press);
+    }
+  };
+
+  const handleCustomChange = (value: string): void => {
+    setCustom(value);
+    if (prompt.multi_select && (prompt.agent !== "opencode" || prompt.fallback) && value.trim().length > 0) {
+      setSelected(new Set());
+    }
+  };
+
+  const handleCustomKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (event.key !== "Enter" || event.shiftKey || isComposing(event)) return;
+    event.preventDefault();
+    if (prompt.multi_select) {
+      if (canSubmitMulti) submitCurrent();
+      return;
+    }
+    if (hasCustomText) void answer({ custom_text: custom.trim() });
+  };
+
   return (
-    <section className={`prompt-card${folded ? " is-folded" : ""}`} ref={cardRef} role="region" aria-label={t("Agent is asking")}
+    <section
+      className={`prompt-card${folded ? " is-folded" : ""}`}
+      ref={cardRef}
+      role="region"
+      aria-labelledby={titleId}
+      aria-label={t("Agent is asking")}
       onKeyDown={(event) => { down.current = null; keyed.current = event.key === "Enter" || event.key === " " ? event.target : null; }}
       onPointerDown={(event) => {
         keyed.current = null;
         const button = (event.target as Element).closest("button");
         down.current = button === null ? null : { target: button, pointerType: event.pointerType };
-      }}>
+      }}
+    >
       <header className="prompt-card-header">
-        {prompt.can_step_back && (
+        <span className="visually-hidden">{t("input needed")}</span>
+        {(showHeaderEyebrow || folded) && (
+          <div className="prompt-card-heading-block">
+            {showHeaderEyebrow && (
+              <div className="prompt-card-eyebrow">
+                <span className="prompt-card-dot" aria-hidden="true" />
+                <span>{prompt.title}</span>
+              </div>
+            )}
+            {folded && (
+              <h2 className="prompt-card-title" id={titleId}>{prompt.question}</h2>
+            )}
+          </div>
+        )}
+        <div className="prompt-card-header-actions">
+          {prompt.can_step_back && (
+            <button
+              type="button"
+              className="btn btn-ghost prompt-card-back"
+              disabled={pending}
+              aria-label={t("Back")}
+              title={t("Back")}
+              onClick={(event) => void answer({ step_back: true, draft: { option_indices: [...selected], custom_text: custom } }, event)}
+            >
+              <ArrowLeft aria-hidden="true" />
+              <span>{t("Back")}</span>
+            </button>
+          )}
+          {/* the card shows a plan in its short box; the file viewer draws the whole of it as Markdown */}
+          {planFile && openFile && (
+            <button type="button" className="btn btn-ghost prompt-card-plan-file" onClick={() => openFile(planFile)}>
+              <FileText aria-hidden="true" />{t("View plan")}
+            </button>
+          )}
+          {/* a typed answer waiting for Confirm keeps the card open, so the fold has nothing to do then */}
           <button
             type="button"
-            className="btn btn-ghost prompt-card-back"
-            disabled={pending}
-            aria-label={t("Back")}
-            title={t("Back")}
-            onClick={(event) => void answer({ step_back: true, draft: { option_indices: [...selected], custom_text: custom } }, event)}
+            className="prompt-card-icon-btn prompt-card-fold"
+            disabled={typedAnswer?.option_index !== undefined}
+            aria-expanded={!folded}
+            aria-label={t(folded ? "Expand question" : "Collapse question")}
+            title={t(folded ? "Expand question" : "Collapse question")}
+            onClick={() => setFoldedByUser(!folded)}
           >
-            <ArrowLeft aria-hidden="true" />
-            <span>{t("Back")}</span>
+            {folded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
           </button>
-        )}
-        {/* read, not drawn: the dot marks the prompt calmly while the title stays neutral */}
-        <span className="visually-hidden">{t("input needed")}</span>
-        <span className="prompt-card-dot" aria-hidden="true" />
-        <h2>{prompt.title}</h2>
-        {/* the card shows a plan in its short box; the file viewer draws the whole of it as Markdown */}
-        {planFile && openFile && (
-          <button type="button" className="btn btn-ghost prompt-card-plan-file" onClick={() => openFile(planFile)}>
-            <FileText aria-hidden="true" />{t("View plan")}
-          </button>
-        )}
-        {/* a typed answer waiting for Confirm keeps the card open, so the fold has nothing to do then */}
-        <button type="button" className="prompt-card-fold" disabled={typedAnswer?.option_index !== undefined} aria-expanded={!folded} aria-label={t(folded ? "Expand question" : "Collapse question")} title={t(folded ? "Expand question" : "Collapse question")} onClick={() => setFoldedByUser(!folded)}>
-          {folded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-        </button>
+        </div>
       </header>
-      {/* a form of several questions (omo): compact dot pager + current step title + 1 / N counter */}
-      {prompt.steps && (() => {
-        const activeStepIndex = Math.max(0, prompt.steps.findIndex((step) => step.current));
-        const activeStep = prompt.steps[activeStepIndex];
-        return (
-          <div className="prompt-card-steps-bar">
-            {activeStep && <span className="prompt-card-steps-current">{activeStep.label}</span>}
-            <ol className="prompt-card-steps" aria-label={t("Questions")}>
-              {prompt.steps.map((step, index) => {
-                const isClickable = step.answered && !step.current && prompt.can_step_back;
+
+      {!folded && (
+        <div className="prompt-card-scroll">
+          <div className="prompt-card-question-title">
+            <h2 className="prompt-card-title" id={titleId}>{prompt.question}</h2>
+          </div>
+
+          {prompt.queued && (
+            <p className="prompt-card-hint">
+              {prompt.queued === "open"
+                ? t("Codex keeps working meanwhile. Answer here; the question holds the terminal's input until it is answered or closed.")
+                : t("Codex keeps working meanwhile. Answer here; the message box still talks to Codex.")}
+            </p>
+          )}
+
+          {/* a review's answers (Claude, omp): each question over what was picked for it, read as prose */}
+          {prompt.answers && (
+            <dl className="prompt-card-answers">
+              {prompt.answers.map((item, index) => {
+                const picked = item.answer === null ? null : labelOf(item.answer);
                 return (
-                  <li
-                    key={index}
-                    className={`prompt-card-step${step.answered ? " is-answered" : ""}${step.current ? " is-current" : ""}${isClickable ? " is-clickable" : ""}`}
-                    aria-current={step.current ? "step" : undefined}
-                    title={isClickable ? undefined : step.label}
-                  >
-                    {isClickable ? (
-                      <button
-                        type="button"
-                        className="prompt-card-step-button"
-                        disabled={pending}
-                        aria-label={step.label}
-                        title={`${step.label} · ${t("Back")}`}
-                        onClick={(event) => void answer({ step_index: index, draft: { option_indices: [...selected], custom_text: custom } }, event)}
-                      >
-                        <span className="prompt-card-step-mark" aria-hidden="true"><Check /></span>
-                        <span className="prompt-card-step-label">{step.label}</span>
-                        <span className="visually-hidden">{t("(answered)")}</span>
-                      </button>
-                    ) : (
-                      <>
-                        <span className="prompt-card-step-mark" aria-hidden="true">{step.answered ? <Check /> : index + 1}</span>
-                        <span className="prompt-card-step-label">{step.label}</span>
-                        {step.answered && <span className="visually-hidden">{t("(answered)")}</span>}
-                      </>
-                    )}
-                  </li>
+                  <div key={index} className="prompt-card-answer">
+                    {item.question !== null && <dt>{item.question}</dt>}
+                    <dd className={picked === null ? "is-empty" : undefined}>
+                      {picked === null ? t("Not answered") : <>{picked.text}{picked.recommended && <> <span className="prompt-card-tag">{t("Recommended")}</span></>}</>}
+                    </dd>
+                    {item.note !== undefined && <dd className="prompt-card-answer-note">{t("Note: {note}", { note: item.note })}</dd>}
+                  </div>
                 );
               })}
-            </ol>
-            <span className="prompt-card-steps-count" aria-hidden="true">{activeStepIndex + 1} / {prompt.steps.length}</span>
-          </div>
-        );
-      })()}
-      {/* a Claude approval's heading is its question too: said once */}
-      {prompt.question !== prompt.title && <p className="prompt-card-question">{prompt.question}</p>}
-      {prompt.queued && (
-        <p className="prompt-card-hint">
-          {prompt.queued === "open"
-            ? t("Codex keeps working meanwhile. Answer here; the question holds the terminal's input until it is answered or closed.")
-            : t("Codex keeps working meanwhile. Answer here; the message box still talks to Codex.")}
-        </p>
-      )}
-      {/* the reference text (a command, a plan, a diff) is the one part that gives way when the card is short */}
-      {/* a review's answers (Claude, omp): each question over what was picked for it, read as prose */}
-      {prompt.answers && (
-        <dl className="prompt-card-answers">
-          {prompt.answers.map((item, index) => {
-            const answer = item.answer === null ? null : labelOf(item.answer);
-            return (
-              <div key={index} className="prompt-card-answer">
-                {item.question !== null && <dt>{item.question}</dt>}
-                <dd className={answer === null ? "is-empty" : undefined}>
-                  {answer === null ? t("Not answered") : <>{answer.text}{answer.recommended && <> <span className="prompt-card-tag">{t("Recommended")}</span></>}</>}
-                </dd>
-                {item.note !== undefined && <dd className="prompt-card-answer-note">{t("Note: {note}", { note: item.note })}</dd>}
-              </div>
-            );
-          })}
-        </dl>
-      )}
-      {prompt.body !== null && prompt.body.length > 0 && <pre className={`prompt-card-body${prompt.body.includes("\n") ? "" : " is-line"}`}>{prompt.body}</pre>}
-      {hasChoices && (
-        /* busy on the options alone, never on the card: a live region inside an aria-busy subtree is not
-           read (Chromium), and the status line below has to be */
-        <div className="prompt-card-options" role={prompt.multi_select ? "group" : undefined} aria-label={prompt.multi_select ? prompt.question : undefined} aria-busy={pending}>
-          {prompt.options.map((option, index) => {
-            if (index === prompt.custom_option_index) return null;
-            const { text, recommended } = labelOf(option.label);
-            const content = (
-              <span className="prompt-card-option-text">
-                <span className="prompt-card-option-label">{text}{recommended && <> <span className="prompt-card-tag">{t("Recommended")}</span></>}</span>
-                {option.description !== null && <span className="prompt-card-option-description">{option.description}</span>}
+            </dl>
+          )}
+
+          {prompt.body !== null && prompt.body.length > 0 && (
+            <pre className={`prompt-card-body${prompt.body.includes("\n") ? "" : " is-line"}`}>{prompt.body}</pre>
+          )}
+
+          {(hasChoices || prompt.custom_option_index !== null) && (
+            /* busy on the options alone, never on the card: a live region inside an aria-busy subtree is not
+               read (Chromium), and the status line below has to be */
+            <div
+              className="prompt-card-options"
+              role={hasChoices && prompt.multi_select ? "group" : undefined}
+              aria-label={hasChoices && prompt.multi_select ? prompt.question : undefined}
+              aria-busy={pending}
+            >
+              {prompt.options.map((option, index) => {
+                if (index === prompt.custom_option_index) return null;
+                const { text, recommended } = labelOf(option.label);
+                const checked = prompt.multi_select && selected.has(index);
+                const isSelected = !prompt.multi_select && prompt.default_option_index === index;
+                const isTyped = !prompt.multi_select && typedAnswer?.option_index === index;
+                return (
+                  <div
+                    key={index}
+                    className={`prompt-card-option-row${!pending ? " is-interactive" : ""}${isSelected ? " is-selected" : ""}${isTyped ? " is-typed" : ""}${checked ? " is-checked" : ""}`}
+                  >
+                    <button
+                      type="button"
+                      className="prompt-card-option"
+                      role={prompt.multi_select ? "checkbox" : undefined}
+                      aria-checked={prompt.multi_select ? checked : undefined}
+                      disabled={pending}
+                      onClick={(event) => {
+                        if (prompt.multi_select) toggle(index);
+                        else void answer({ option_index: index }, event);
+                      }}
+                    >
+                      {prompt.multi_select ? (
+                        <span className={`prompt-card-checkbox${checked ? " is-checked" : ""}`} aria-hidden="true">
+                          {checked && <Check size={12} />}
+                        </span>
+                      ) : (
+                        <span className="prompt-card-number"><span aria-hidden="true">{index + 1}</span><span className="visually-hidden">{index + 1}.</span></span>
+                      )}
+                      <span className="prompt-card-option-copy">
+                        <span className="prompt-card-option-line">
+                          <span className="prompt-card-option-label">{text}</span>
+                          {recommended && <span className="prompt-card-tag">{t("Recommended")}</span>}
+                        </span>
+                        {option.description !== null && (
+                          <span className="prompt-card-option-description">{option.description}</span>
+                        )}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+
+              {prompt.custom_option_index !== null && (hasChoices ? (
+                <div
+                  className={`prompt-card-custom-row${custom.length > 0 ? " is-active" : ""}${!prompt.multi_select && selected.size > 0 && custom.length === 0 ? " is-yielded" : ""}`}
+                >
+                  {prompt.multi_select ? (
+                    <span className={`prompt-card-checkbox${custom.length > 0 ? " is-checked" : ""}`} aria-hidden="true">
+                      {custom.length > 0 && <Check size={12} />}
+                    </span>
+                  ) : (
+                    <span className="prompt-card-number" aria-hidden="true">
+                      <Pencil size={12} />
+                    </span>
+                  )}
+                  <div className="prompt-card-field prompt-card-custom-inline">
+                    <div aria-hidden="true" className="prompt-card-field-mirror">{`${custom}\n`}</div>
+                    <textarea
+                      id={customLabelId}
+                      rows={1}
+                      className="prompt-card-field-input"
+                      value={custom}
+                      disabled={pending}
+                      placeholder={prompt.options[prompt.custom_option_index]?.label ?? t("Type an answer")}
+                      aria-label={t("Or type your own answer")}
+                      onChange={(event) => handleCustomChange(event.currentTarget.value)}
+                      onKeyDown={handleCustomKeyDown}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="prompt-card-field prompt-card-custom-block">
+                  <div aria-hidden="true" className="prompt-card-field-mirror">{`${custom}\n`}</div>
+                  <textarea
+                    id={customLabelId}
+                    rows={1}
+                    className="prompt-card-field-input"
+                    value={custom}
+                    disabled={pending}
+                    placeholder={prompt.options[prompt.custom_option_index]?.label ?? t("Type an answer")}
+                    aria-label={t("Custom answer")}
+                    onChange={(event) => handleCustomChange(event.currentTarget.value)}
+                    onKeyDown={handleCustomKeyDown}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {typedAnswer?.option_index !== undefined && (
+            <div className="prompt-card-confirm" role="alert" ref={confirmRef}>
+              {/* an option's label can run to pages (a review to approve): the question shows two lines
+                  of it and scrolls in itself, and the two buttons stay whole, on one line */}
+              <span className="prompt-card-confirm-text">{t("Send {answer}?", { answer: `${typedAnswer.option_index + 1}. ${prompt.options[typedAnswer.option_index]?.label ?? ""}` })}</span>
+              <span className="prompt-card-confirm-actions">
+                <button type="button" className="btn btn-primary" disabled={pending} onClick={(event) => void answer(typedAnswer, event).then((current) => { if (current) onTypedAnswerDone?.(); })}>{t("Confirm")}</button>
+                <button type="button" className="btn" disabled={pending} onClick={() => onTypedAnswerDone?.()}>{t("Cancel")}</button>
               </span>
-            );
-            // the key the user can type, drawn as a keycap; the option's name keeps the menu's "1."
-            const number = <span className="prompt-card-number"><span aria-hidden="true">{index + 1}</span><span className="visually-hidden">{index + 1}.</span></span>;
-            const described = option.description !== null ? " has-description" : "";
-            if (prompt.multi_select) {
-              const checked = selected.has(index);
-              return (
-                <label className={`prompt-card-option${described}${checked ? " is-checked" : ""}`} key={index}>
-                  <input type="checkbox" checked={checked} disabled={pending} onChange={() => toggle(index)} />
-                  {number} {content}
-                </label>
-              );
-            }
-            const isSelected = prompt.default_option_index === index;
-            return (
-              <button key={index} type="button" className={`prompt-card-option${described}${typedAnswer?.option_index === index ? " is-typed" : ""}${isSelected ? " is-selected" : ""}`} disabled={pending} onClick={(event) => void answer({ option_index: index }, event)}>
-                <span className="prompt-card-radio" aria-hidden="true" />
-                {number} {content}
+            </div>
+          )}
+        </div>
+      )}
+
+      {(showFooter || folded) && (
+        <footer className={`prompt-card-footer${!showFooter ? " is-status-only" : ""}`}>
+          {!folded && prompt.steps && (
+            <div className="prompt-card-pager" aria-label={t("Questions")}>
+              <button
+                type="button"
+                className="prompt-card-icon-btn"
+                aria-label={t("Back")}
+                disabled={!canStepPrev || pending}
+                onClick={(event) => void answer({ step_back: true, draft: { option_indices: [...selected], custom_text: custom } }, event)}
+              >
+                <ChevronLeft aria-hidden="true" />
               </button>
-            );
-          })}
-        </div>
-      )}
-      {prompt.multi_select && (
-        <button type="button" className={`btn${selected.size > 0 ? " btn-primary" : ""} prompt-card-submit`} disabled={pending || (selected.size === 0 && !prompt.optional && !(prompt.agent === "opencode" && custom.trim()))} onClick={(event) => void answer({ option_indices: [...selected].sort((a, b) => a - b) }, event)}>
-          {selected.size > 0 ? t("Submit ({n})", { n: selected.size }) : t("Submit")}
-        </button>
-      )}
-      {prompt.custom_option_index !== null && (
-        <div className="prompt-card-custom">
-          {hasChoices && <span className="prompt-card-custom-label" id={customLabelId}>{prompt.agent === "opencode" && prompt.multi_select ? t("Custom answer") : t("Or type your own answer")}</span>}
-          <div className="prompt-card-custom-row">
-            <input className="input" value={custom} disabled={pending} placeholder={prompt.options[prompt.custom_option_index]?.label ?? t("Type an answer")} aria-label={hasChoices ? undefined : t("Custom answer")} aria-labelledby={hasChoices ? customLabelId : undefined} onChange={(event) => setCustom(event.currentTarget.value)} onKeyDown={(event) => {
-              // an IME's Enter commits the candidate; WebKit can send it after compositionend, as key code 229
-              if (event.key === "Enter" && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && custom.trim().length > 0) void answer({ custom_text: custom.trim() });
-            }} />
-            <button type="button" className={`btn${custom.trim().length > 0 ? " btn-primary" : ""}`} disabled={pending || custom.trim().length === 0} onClick={(event) => void answer({ custom_text: custom.trim() }, event)}>
-              <Send aria-hidden="true" /> {t("Send")}
-            </button>
+              <span className="prompt-card-progress">{activeStepIndex + 1} / {prompt.steps.length}</span>
+              <button
+                type="button"
+                className="prompt-card-icon-btn"
+                aria-label={t("Questions")}
+                disabled
+              >
+                <ChevronRight aria-hidden="true" />
+              </button>
+              {answeredSteps.length > 0 && (
+                <div className="prompt-card-step-jumps" aria-label={t("Questions")}>
+                  {answeredSteps.map(({ step, index }) => (
+                    <button
+                      key={index}
+                      type="button"
+                      className="prompt-card-step-button"
+                      disabled={pending}
+                      aria-label={`${step.label} ${t("(answered)")}`}
+                      title={`${step.label} · ${t("Back")}`}
+                      onClick={(event) => void answer({ step_index: index, draft: { option_indices: [...selected], custom_text: custom } }, event)}
+                    >
+                      <span className="prompt-card-step-dot" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {/* in the card from its first render, clipped while empty (never display: none): a live region that
+              appears together with its words is not read; one that is there and gets them is */}
+          <div className={error !== null ? "prompt-card-error" : pending || stale ? "prompt-card-status" : "visually-hidden"} role={error !== null ? "alert" : "status"}>
+            {error !== null ? (
+              <>{error.message}{error.detail !== null && <><br /><code>{error.detail}</code></>}</>
+            ) : pending ? (
+              t("Sending your answer…")
+            ) : stale ? (
+              t("Not updated: the question on screen may have changed.")
+            ) : null}
           </div>
+          {!folded && (prompt.optional && !prompt.multi_select || showSubmitButton) && (
+            <div className="prompt-card-footer-actions">
+              {prompt.optional && !prompt.multi_select && (
+                <button type="button" className="btn prompt-card-skip" disabled={pending} onClick={(event) => void answer({ custom_text: "" }, event)}>
+                  {t("Skip question")}
+                </button>
+              )}
+              {showSubmitButton && (
+                <button
+                  type="button"
+                  className="btn btn-primary prompt-card-submit"
+                  disabled={submitDisabled}
+                  onClick={(event) => submitCurrent(event)}
+                >
+                  {prompt.multi_select && selected.size > 0 ? t("Submit ({n})", { n: selected.size }) : t("Submit")}
+                </button>
+              )}
+            </div>
+          )}
+        </footer>
+      )}
+      {!showFooter && !folded && (
+        <div className={error !== null ? "prompt-card-error prompt-card-feedback-standalone" : pending || stale ? "prompt-card-status prompt-card-feedback-standalone" : "visually-hidden"} role={error !== null ? "alert" : "status"}>
+          {error !== null ? (
+            <>{error.message}{error.detail !== null && <><br /><code>{error.detail}</code></>}</>
+          ) : pending ? (
+            t("Sending your answer…")
+          ) : stale ? (
+            t("Not updated: the question on screen may have changed.")
+          ) : null}
         </div>
       )}
-      {prompt.optional && !prompt.multi_select && (
-        <button type="button" className="btn prompt-card-skip" disabled={pending} onClick={(event) => void answer({ custom_text: "" }, event)}>
-          {t("Skip question")}
-        </button>
-      )}
-      {typedAnswer?.option_index !== undefined && (
-        <div className="prompt-card-confirm" role="alert" ref={confirmRef}>
-          {/* an option's label can run to pages (a review to approve): the question shows two lines
-              of it and scrolls in itself, and the two buttons stay whole, on one line */}
-          <span className="prompt-card-confirm-text">{t("Send {answer}?", { answer: `${typedAnswer.option_index + 1}. ${prompt.options[typedAnswer.option_index]?.label ?? ""}` })}</span>
-          <span className="prompt-card-confirm-actions">
-            <button type="button" className="btn btn-primary" disabled={pending} onClick={(event) => void answer(typedAnswer, event).then((current) => { if (current) onTypedAnswerDone?.(); })}>{t("Confirm")}</button>
-            <button type="button" className="btn" disabled={pending} onClick={() => onTypedAnswerDone?.()}>{t("Cancel")}</button>
-          </span>
-        </div>
-      )}
-      {/* in the card from its first render, clipped while empty (never display: none): a live region that
-          appears together with its words is not read; one that is there and gets them is */}
-      <p className={pending || stale ? "prompt-card-status" : "visually-hidden"} role="status">{pending ? t("Sending your answer…") : stale ? t("Not updated: the question on screen may have changed.") : null}</p>
-      {error !== null && <p className="prompt-card-error" role="alert">{error.message}{error.detail !== null && <><br /><code>{error.detail}</code></>}</p>}
     </section>
   );
 }
