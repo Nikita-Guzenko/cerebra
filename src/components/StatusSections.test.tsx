@@ -57,4 +57,19 @@ describe("status sections (NIK-834 review)", () => {
     expect(html).toContain("нет данных: нет связи с herdr");
     expect(html).not.toContain("нет работающих агентов");
   });
+
+  it("expires ovis-pulse after 120s even while the outer board snapshot is fresh", () => {
+    const now = Date.now() / 1000;
+    const data = {
+      ...board(now - 30),
+      pulse: {
+        status: "ok" as const, generated_at: now - 180, active_routines: 12, total_routines: 14,
+        wakes_24h: 3, idle_skips_24h: 10, paused_noop: 0, paused_error: 0,
+        pending_suggestions: 1, held_digest_count: 0, muted_unanswered: 0, estop: false, pause_all: false,
+      },
+    };
+    const html = renderToStaticMarkup(<StatusSections data={data} panes={[]} panesKnown />);
+    expect(html).toContain("ovis-pulse.service");
+    expect(html).not.toContain("12/14");
+  });
 });

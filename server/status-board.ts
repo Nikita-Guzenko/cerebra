@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { UNKNOWN_STATUS_BOARD, type StatusBoardData, type StatusEngineUnit, type StatusGpu, type StatusHealthCheck, type StatusJob, type StatusSection } from "../shared/project-board.ts";
+import { UNKNOWN_STATUS_BOARD, UNKNOWN_STATUS_PULSE, type StatusBoardData, type StatusEngineUnit, type StatusGpu, type StatusHealthCheck, type StatusJob, type StatusPulseData, type StatusSection } from "../shared/project-board.ts";
 
 const runStatus = promisify(execFile);
 
@@ -67,6 +67,32 @@ function healthSection(value: unknown): StatusBoardData["health"] {
   return { ...rows, generated_at: at };
 }
 
+const intNonNeg = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : undefined;
+const boolVal = (v: unknown): boolean | undefined =>
+  typeof v === "boolean" ? v : undefined;
+
+function pulseSection(value: unknown): StatusPulseData {
+  if (!isRow(value) || value["status"] !== "ok") return UNKNOWN_STATUS_PULSE;
+  const at = value["generated_at"];
+  if (typeof at !== "number" || !Number.isFinite(at)) return UNKNOWN_STATUS_PULSE;
+  const parsed = fields(value, {
+    active_routines: intNonNeg,
+    total_routines: intNonNeg,
+    wakes_24h: intNonNeg,
+    idle_skips_24h: intNonNeg,
+    paused_noop: intNonNeg,
+    paused_error: intNonNeg,
+    pending_suggestions: intNonNeg,
+    held_digest_count: intNonNeg,
+    muted_unanswered: (v: unknown) => v === undefined ? 0 : intNonNeg(v),
+    estop: (v: unknown) => v === undefined ? false : boolVal(v),
+    pause_all: (v: unknown) => v === undefined ? false : boolVal(v),
+  });
+  if (parsed === undefined) return UNKNOWN_STATUS_PULSE;
+  return { status: "ok", generated_at: at, ...parsed };
+}
+
 /** The status-alerts snapshot as the drawer shows it; anything malformed reads as unknown, section by section. */
 export function parseStatusBoard(value: unknown): StatusBoardData {
   if (!isRow(value) || typeof value["generated_at"] !== "number" || !Number.isFinite(value["generated_at"])) return UNKNOWN_STATUS;
@@ -79,6 +105,8 @@ export function parseStatusBoard(value: unknown): StatusBoardData {
     gpu: section<StatusGpu>(value["gpu"], "servers", GPU),
     // NIK-851: health-watch's checks, added by `status-alerts board`; an older status-alerts has none → unknown
     health: healthSection(value["health"]),
+    // Stage 3 ovis-pulse summary; missing or malformed → unknown
+    pulse: pulseSection(value["pulse"]),
   };
 }
 

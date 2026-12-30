@@ -75,6 +75,24 @@ describe("status-alerts consumer (NIK-834)", () => {
     expect(parseStatusBoard(badJob).jobs).toEqual({ status: "unknown", rows: [], hidden_stale: null });
   });
 
+  it("parses ovis-pulse telemetry and treats malformed or missing pulse as unknown", () => {
+    const withPulse = {
+      ...SNAPSHOT,
+      pulse: {
+        status: "ok", generated_at: 1796260000, active_routines: 12, total_routines: 14,
+        wakes_24h: 3, idle_skips_24h: 48, paused_noop: 1, paused_error: 0,
+        pending_suggestions: 2, held_digest_count: 1, muted_unanswered: 0, estop: false, pause_all: false,
+      },
+    };
+    const data = parseStatusBoard(withPulse);
+    expect(data.pulse?.status).toBe("ok");
+    expect(data.pulse?.active_routines).toBe(12);
+    expect(data.pulse?.idle_skips_24h).toBe(48);
+    expect(data.pulse?.pending_suggestions).toBe(2);
+    expect(parseStatusBoard(SNAPSHOT).pulse?.status).toBe("unknown");
+    expect(parseStatusBoard({ ...withPulse, pulse: { ...withPulse.pulse, wakes_24h: "3" } }).pulse?.status).toBe("unknown");
+  });
+
   it("serves the snapshot with the Linear board, and a failed status read does not touch Linear data", async () => {
     const answer = { active: { nodes: [] }, done: { nodes: [] }, next: { nodes: [] } };
     const unknownForeman = async () => ({ status: "unknown" as const, generated_at: null, jobs: null });

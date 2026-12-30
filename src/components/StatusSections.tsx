@@ -144,5 +144,22 @@ export function StatusSections({ data, panes, panesKnown }: { data: StatusBoardD
       {health.status === "ok" && healthBad.map((check, i) => <Detail key={`b-${i}-${check.name}`} text={`${check.name}: ${check.status === "down" ? "не работает" : "?"} · ${check.text}`} />)}
       {health.status === "ok" && health.rows.filter((check) => check.fixed).map((check, i) => <Detail key={`f-${i}-${check.name}`} text={`${check.name}: исправлено сам (${check.fixed})`} />)}
     </div>}
+    {status.pulse && (() => {
+      const pulseFresh = status.pulse.status === "ok" && status.pulse.generated_at !== null
+        && (now / 1000 - status.pulse.generated_at) <= 120
+        && (now / 1000 - status.pulse.generated_at) >= -60;
+      const p = pulseFresh ? status.pulse : null;
+      return <><Head id="pd-st-pulse" name="ovis-pulse" count={p ? `${p.active_routines}/${p.total_routines}` : "?"}
+        open={open("pulse")} onToggle={() => toggle("pulse")} waiting={p ? (p.pending_suggestions ?? 0) : 0} working={p ? (p.wakes_24h ?? 0) : 0} />
+      {open("pulse") && <div className="pd-kids" id="pd-st-pulse">
+        {!p ? <Note tone="unknown" text="нет данных (systemctl --user status ovis-pulse.service)" />
+          : <Note tone={p.estop ? "stalled" : ""} text={
+              `запусков 24ч: ${p.wakes_24h} · 0-tok пропусков: ${p.idle_skips_24h} · ` +
+              `пауза noop/ошибка: ${p.paused_noop}/${p.paused_error} · ` +
+              `дайджест: ${p.held_digest_count} · карточки: ${p.pending_suggestions}` +
+              (p.estop ? " · ESTOP" : p.pause_all ? " · ПАУЗА" : "")
+            } />}
+      </div>}</>;
+    })()}
   </div>;
 }

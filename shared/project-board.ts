@@ -96,6 +96,23 @@ export interface StatusHealthCheck {
   fixed: string | null;
 }
 
+/** ovis-pulse (Stage 3): zero-token proactive engine summary; missing or stale -> "unknown". */
+export interface StatusPulseData {
+  status: "ok" | "unknown";
+  generated_at: number | null;
+  active_routines: number | null;
+  total_routines: number | null;
+  wakes_24h: number | null;
+  idle_skips_24h: number | null;
+  paused_noop: number | null;
+  paused_error: number | null;
+  pending_suggestions: number | null;
+  held_digest_count: number | null;
+  muted_unanswered: number | null;
+  estop: boolean | null;
+  pause_all: boolean | null;
+}
+
 export interface StatusSection<T> {
   status: "ok" | "unknown";
   rows: T[];
@@ -110,7 +127,16 @@ export interface StatusBoardData {
   gpu: StatusSection<StatusGpu>;
   /** generated_at: health-watch's own run time; it has its own 10-min timer, so it goes stale on its own */
   health: StatusSection<StatusHealthCheck> & { generated_at: number | null };
+  /** optional so older status-alerts snapshots parse as unknown */
+  pulse?: StatusPulseData;
 }
+
+export const UNKNOWN_STATUS_PULSE: StatusPulseData = {
+  status: "unknown", generated_at: null, active_routines: null, total_routines: null,
+  wakes_24h: null, idle_skips_24h: null, paused_noop: null, paused_error: null,
+  pending_suggestions: null, held_digest_count: null, muted_unanswered: null,
+  estop: null, pause_all: null,
+};
 
 /** One value for "no snapshot" on both sides: the server's failed read and the client's not-loaded-yet. */
 export const UNKNOWN_STATUS_BOARD: StatusBoardData = {
@@ -119,6 +145,7 @@ export const UNKNOWN_STATUS_BOARD: StatusBoardData = {
   engine: { status: "unknown", rows: [] },
   gpu: { status: "unknown", rows: [] },
   health: { status: "unknown", rows: [], generated_at: null },
+  pulse: UNKNOWN_STATUS_PULSE,
 };
 
 /**
